@@ -436,6 +436,10 @@ static void update(uint32_t now) {
 
     if (btnHeld(B_LEFT))  angle -= 2.4f * dt;
     if (btnHeld(B_RIGHT)) angle += 2.4f * dt;
+    const HabreImuData& imu = habreImu();
+    if (imu.connected && fabsf(imu.rollDeg) > 10.0f) {
+        angle += constrain(imu.rollDeg / 25.0f, -1.0f, 1.0f) * 2.4f * dt;
+    }
     if (angle < -1.3f) angle = -1.3f;
     if (angle > 1.3f)  angle = 1.3f;
 

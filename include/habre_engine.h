@@ -7,6 +7,8 @@
 // --- Hardware Pins (ESP-32S / WROOM-32) ---
 constexpr uint8_t I2C_SDA_PIN = 26;
 constexpr uint8_t I2C_SCL_PIN = 27;
+constexpr uint8_t IMU_SDA_PIN = 33;
+constexpr uint8_t IMU_SCL_PIN = 32;
 constexpr uint8_t BUZZER_PIN  = 21;
 
 constexpr uint8_t BTN_LEFT_PIN   = 4;
@@ -64,3 +66,17 @@ void drawHabreMascot(int16_t cx, int16_t cy);
 void drawMiniHabre(int16_t cx, int16_t cy, bool facingLeft = false);
 void drawHabreGameOver(const char* title, int32_t score, int32_t best = -1);
 void showHabreBootSplash();
+
+// --- IMU (MPU-6050 / MPU-9250 on Wire1: SDA=33, SCL=32) ---
+struct HabreImuData {
+    bool connected;
+    uint8_t addr;
+    uint8_t whoAmI;
+    bool hasMag;
+    float ax, ay, az;
+    float gx, gy, gz;
+    float pitchDeg, rollDeg;
+};
+
+void habreImuUpdate();
+const HabreImuData& habreImu();

@@ -810,7 +810,8 @@ static void update(uint32_t now) {
         }
         timeLeftMs -= 16;
 
-        bool diving = btnHeld(B_DOWN) || btnHeld(B_CENTER);
+        bool diving = btnHeld(B_DOWN) || btnHeld(B_CENTER) ||
+                      (habreImu().connected && habreImu().pitchDeg > 16.0f);
         float g = diving ? DIVE_GRAV : GRAVITY;
 
         ballVy += g;

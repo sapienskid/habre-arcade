@@ -174,12 +174,110 @@ void habreInitHardware() {
     if (Wire.endTransmission() == 0) addr = 0x3D;
 
     if (!display.begin(addr, true)) {
-        Serial.println(F("ERROR: SH1106 OLED init failed!"));
-        while (true) delay(1000);
+        Serial.println(F("ERROR: SH1106 OLED init failed! Continuing without OLED..."));
     }
 
     randomSeed(esp_random());
     xTaskCreatePinnedToCore(ioTask, "ioTask", 2048, nullptr, 2, nullptr, 0);
+
+    // Initialize secondary I2C bus (Wire1) for MPU-6050 / MPU-9250
+    Wire1.begin(IMU_SDA_PIN, IMU_SCL_PIN);
+    Wire1.setClock(100000UL);
+    extern void habreImuInit();
+    habreImuInit();
+}
+
+// --- MPU-6050 / MPU-9250 Driver (Wire1: SDA=33, SCL=32) ---
+static HabreImuData imuData = {};
+static uint32_t lastImuReadMs = 0;
+
+static bool imuWriteReg(uint8_t addr, uint8_t reg, uint8_t val) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(reg);
+    Wire1.write(val);
+    return Wire1.endTransmission() == 0;
+}
+
+static bool imuReadReg(uint8_t addr, uint8_t reg, uint8_t* out, size_t len) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(reg);
+    if (Wire1.endTransmission(false) != 0) return false;
+    if (Wire1.requestFrom(addr, (uint8_t)len) != len) return false;
+    for (size_t i = 0; i < len; i++) out[i] = Wire1.read();
+    return true;
+}
+
+void habreImuInit() {
+    imuData = {};
+    for (uint8_t addr : {uint8_t(0x68), uint8_t(0x69)}) {
+        uint8_t who = 0;
+        if (imuReadReg(addr, 0x75, &who, 1) && (who == 0x68 || who == 0x70 || who == 0x71 || who == 0x73)) {
+            imuData.connected = true;
+            imuData.addr = addr;
+            imuData.whoAmI = who;
+            break;
+        }
+    }
+
+    if (!imuData.connected) {
+        Serial.printf("IMU (Wire1 SDA=%u, SCL=%u): not detected. Scanning Wire1...\n",
+                      IMU_SDA_PIN, IMU_SCL_PIN);
+        uint8_t found = 0;
+        for (uint8_t a = 1; a < 127; a++) {
+            Wire1.beginTransmission(a);
+            if (Wire1.endTransmission() == 0) {
+                Serial.printf("  Wire1 ACK at 0x%02X\n", a);
+                found++;
+            }
+        }
+        if (found == 0) Serial.println(F("  Wire1 scan: 0 devices found."));
+        return;
+    }
+
+    // Wake up MPU, +/-2g accel, +/-250 dps gyro, DLPF ~42 Hz
+    imuWriteReg(imuData.addr, 0x6B, 0x01);
+    imuWriteReg(imuData.addr, 0x1A, 0x03);
+    imuWriteReg(imuData.addr, 0x1B, 0x00);
+    imuWriteReg(imuData.addr, 0x1C, 0x00);
+
+    // Enable I2C bypass and probe AK8963 magnetometer at 0x0C
+    imuWriteReg(imuData.addr, 0x37, 0x02);
+    uint8_t magWho = 0;
+    if (imuReadReg(0x0C, 0x00, &magWho, 1) && magWho == 0x48) {
+        imuData.hasMag = true;
+    }
+
+    Serial.printf("IMU detected on Wire1 (SDA=%u, SCL=%u) addr=0x%02X WHO_AM_I=0x%02X MAG=%s\n",
+                  IMU_SDA_PIN, IMU_SCL_PIN, imuData.addr, imuData.whoAmI,
+                  imuData.hasMag ? "YES(AK8963)" : "NO");
+}
+
+void habreImuUpdate() {
+    if (!imuData.connected) return;
+    uint32_t now = millis();
+    if (now - lastImuReadMs < 16) return;
+    lastImuReadMs = now;
+
+    uint8_t buf[14];
+    if (!imuReadReg(imuData.addr, 0x3B, buf, 14)) return;
+
+    auto s16 = [&](int idx) -> int16_t {
+        return (int16_t)((buf[idx] << 8) | buf[idx + 1]);
+    };
+
+    imuData.ax = s16(0) / 16384.0f;
+    imuData.ay = s16(2) / 16384.0f;
+    imuData.az = s16(4) / 16384.0f;
+    imuData.gx = s16(8) / 131.0f;
+    imuData.gy = s16(10) / 131.0f;
+    imuData.gz = s16(12) / 131.0f;
+
+    imuData.rollDeg  = atan2f(imuData.ay, imuData.az) * 57.29578f;
+    imuData.pitchDeg = atan2f(-imuData.ax, sqrtf(imuData.ay * imuData.ay + imuData.az * imuData.az)) * 57.29578f;
+}
+
+const HabreImuData& habreImu() {
+    return imuData;
 }
 
 // --- Computational Red Panda (Habre) Mascot ---

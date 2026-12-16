@@ -185,12 +185,17 @@ void update(uint32_t now) {
     if (now - lastTick < 25) return; // ~40 Hz simulation
     lastTick = now;
 
-    // 4-way movement
+    // 4-way movement (Buttons + MPU-6050 tilt)
     const float spd = 2.0f;
     if (btnHeld(B_LEFT))  px -= spd;
     if (btnHeld(B_RIGHT)) px += spd;
     if (btnHeld(B_UP))    py -= spd;
     if (btnHeld(B_DOWN))  py += spd;
+    const HabreImuData& imu = habreImu();
+    if (imu.connected) {
+        if (fabsf(imu.rollDeg) > 9.0f)  px += constrain(imu.rollDeg / 22.0f, -1.0f, 1.0f) * spd;
+        if (fabsf(imu.pitchDeg) > 9.0f) py += constrain(imu.pitchDeg / 22.0f, -1.0f, 1.0f) * spd;
+    }
     if (px < 7.0f)   px = 7.0f;
     if (px > 120.0f) px = 120.0f;
     if (py < 16.0f)  py = 16.0f;
@@ -470,12 +475,10 @@ static void spawnPiece() {
     nextType = (uint8_t)random(0, 7);
     curRot = 0;
     curX = 3;
-    curY = -1;
+    curY = 0;
     if (!fits(curType, curRot, curX, curY)) {
-        if (!fits(curType, curRot, curX, 0)) {
-            gameOver = true;
-            sfxPlay(SFX_EXPLODE, 4);
-        }
+        gameOver = true;
+        sfxPlay(SFX_EXPLODE, 4);
     }
 }
 
@@ -592,7 +595,6 @@ void update(uint32_t now) {
     if (btnJustPressed(B_CENTER)) {
         while (fits(curType, curRot, curX, curY + 1)) {
             curY++;
-            score += 2;
         }
         lockAndClear();
         lastDrop = now;
@@ -604,7 +606,6 @@ void update(uint32_t now) {
         lastSoft = now;
         if (fits(curType, curRot, curX, curY + 1)) {
             curY++;
-            score += 1;
             lastDrop = now;
         } else {
             lockAndClear();
@@ -797,9 +798,13 @@ void update(uint32_t now) {
     if (now - lastTick < 20) return; // 50 Hz physics
     lastTick = now;
 
-    // Player paddle
+    // Player paddle (Buttons + MPU-6050 tilt)
     if (btnHeld(B_UP))   pY -= 2.0f;
     if (btnHeld(B_DOWN)) pY += 2.0f;
+    const HabreImuData& imu = habreImu();
+    if (imu.connected && fabsf(imu.pitchDeg) > 8.0f) {
+        pY += constrain(imu.pitchDeg / 22.0f, -1.0f, 1.0f) * 2.2f;
+    }
     if (pY < 2.0f) pY = 2.0f;
     if (pY > 62.0f - PAD_H) pY = 62.0f - PAD_H;
 
@@ -1009,9 +1014,13 @@ void update(uint32_t now) {
     if (now - lastTick < 20) return;
     lastTick = now;
 
-    // Paddle movement
+    // Paddle movement (Buttons + MPU-6050 tilt)
     if (btnHeld(B_LEFT))  padX -= 2.4f;
     if (btnHeld(B_RIGHT)) padX += 2.4f;
+    const HabreImuData& imu = habreImu();
+    if (imu.connected && fabsf(imu.rollDeg) > 8.0f) {
+        padX += constrain(imu.rollDeg / 20.0f, -1.0f, 1.0f) * 2.6f;
+    }
     if (padX < 1.0f) padX = 1.0f;
     if (padX > 127.0f - PAD_W) padX = 127.0f - PAD_W;
 

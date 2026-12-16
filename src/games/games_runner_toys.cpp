@@ -1152,6 +1152,69 @@ static void render(uint32_t now) {
 } // namespace GameLife
 
 // ============================================================================
+// 6. IMU TEST / SPIRIT LEVEL (Wire1: SDA=33, SCL=32)
+// ============================================================================
+namespace GameImuTest {
+
+void start() {
+    sfxPlay(SFX_UI_START, 3);
+}
+
+void update(uint32_t /*now*/) {
+    if (btnJustPressed(B_LEFT) || btnJustPressed(B_CENTER)) {
+        sfxPlay(SFX_UI_CLICK, 3);
+        habreReturnToMenu = true;
+    }
+}
+
+void render(uint32_t /*now*/) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SH110X_WHITE);
+
+    const HabreImuData& imu = habreImu();
+    display.setCursor(0, 0);
+    if (!imu.connected) {
+        display.print(F("IMU NOT FOUND"));
+        display.setCursor(0, 14);
+        display.print(F("SDA=33 SCL=32 3V3 GND"));
+        display.setCursor(0, 28);
+        display.print(F("Check wiring & reboot"));
+        display.setCursor(0, 52);
+        display.print(F("LFT/CTR: MENU"));
+        display.display();
+        return;
+    }
+
+    display.printf("IMU:0x%02X MAG:%s", imu.whoAmI, imu.hasMag ? "YES" : "NO");
+    display.drawFastHLine(0, 9, 128, SH110X_WHITE);
+
+    display.setCursor(0, 13);
+    display.printf("R:%+5.1f", imu.rollDeg);
+    display.setCursor(0, 23);
+    display.printf("P:%+5.1f", imu.pitchDeg);
+    display.setCursor(0, 34);
+    display.printf("Z:%+4.2fg", imu.az);
+    display.setCursor(0, 54);
+    display.print(F("<:EXIT"));
+
+    // 2D Spirit-Level Bullseye on right half
+    constexpr int16_t CX = 94, CY = 36, RAD = 22;
+    display.drawCircle(CX, CY, RAD, SH110X_WHITE);
+    display.drawCircle(CX, CY, 6, SH110X_WHITE);
+    display.drawFastHLine(CX - RAD, CY, RAD * 2 + 1, SH110X_WHITE);
+    display.drawFastVLine(CX, CY - RAD, RAD * 2 + 1, SH110X_WHITE);
+
+    float bx = CX + constrain(imu.rollDeg / 45.0f, -1.0f, 1.0f) * (RAD - 4);
+    float by = CY + constrain(imu.pitchDeg / 45.0f, -1.0f, 1.0f) * (RAD - 4);
+    display.fillCircle((int16_t)bx, (int16_t)by, 3, SH110X_WHITE);
+
+    display.display();
+}
+
+} // namespace GameImuTest
+
+// ============================================================================
 // MODULE REGISTRATION
 // ============================================================================
 static const GameEntry RUNNER_TOY_GAMES[] = {
@@ -1159,7 +1222,8 @@ static const GameEntry RUNNER_TOY_GAMES[] = {
     { "CHROME DINO",  "RUNNER", GameDino::start,   GameDino::update,   GameDino::render },
     { "SIMON SAYS",   "BRAIN",  GameSimon::start,  GameSimon::update,  GameSimon::render },
     { "STACK BLOXX",  "ARCADE", GameStack::start,  GameStack::update,  GameStack::render },
-    { "GAME OF LIFE", "TOY",    GameLife::start,   GameLife::update,   GameLife::render }
+    { "GAME OF LIFE", "TOY",    GameLife::start,   GameLife::update,   GameLife::render },
+    { "IMU TEST",     "TOY",    GameImuTest::start, GameImuTest::update, GameImuTest::render }
 };
 
 void registerRunnerToyGames(const GameEntry*& list, size_t& count) {

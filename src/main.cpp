@@ -98,6 +98,7 @@ void setup() {
 void loop() {
     uint32_t now = millis();
     habreConsumeButtons();
+    habreImuUpdate();
 
     if (!inGame) {
         if (numGames > 0) {

@@ -1,25 +1,106 @@
 # HABRE — Red Panda ESP32 Arcade Console
 
-A 100% computational (zero bitmap/audio assets) retro arcade console for the 30-pin **ESP32 (WROOM-32)** with **28 playable games**, a procedural Red Panda (*Habre*) mascot, dual-core 1 kHz input/audio, and a real-time **WiFi WebSocket OLED mirror**.
+A 100% computational (zero bitmap/audio assets) retro arcade console for the 30-pin **ESP32 (WROOM-32)** with **28 playable games + IMU Spirit-Level Diagnostic**, a procedural Red Panda (*Habre*) mascot, dual-core 1 kHz input/audio, **MPU-6050 tilt controls**, and a real-time **WiFi WebSocket OLED mirror**.
 
 ## Hardware Pinout
-| Component | Pin | Notes |
+
+| Component | ESP32 Pin | Notes |
 | :--- | :--- | :--- |
-| OLED (`SH1106` 128×64 I2C) | `SDA = GPIO26`, `SCL = GPIO27` | 3.3V, 400 kHz Fast-Mode I2C |
-| Active Buzzer | `GPIO21` | Non-blocking 1 ms rhythmic sequencer |
-| `LEFT` Button | `GPIO4` | `INPUT_PULLUP` (pressed = `LOW`) |
-| `UP` Button | `GPIO16` | `INPUT_PULLUP` (pressed = `LOW`) |
-| `RIGHT` Button | `GPIO17` | `INPUT_PULLUP` (pressed = `LOW`) |
-| `CENTER` Button | `GPIO18` | `INPUT_PULLUP` (pressed = `LOW`) |
-| `DOWN` Button | `GPIO19` | `INPUT_PULLUP` (pressed = `LOW`) |
+| OLED (`SH1106` 128×64 I2C, `Wire`) | `SDA = GPIO26`, `SCL = GPIO27` | `3V3` power, 400 kHz Fast-Mode I2C (`0x3C`) |
+| IMU (`MPU-6050`, `Wire1`) | `SDA = GPIO33`, `SCL = GPIO32` | `3V3` power, 100 kHz I2C (`0x68`) |
+| Active Buzzer | `SIG = GPIO21` | Non-blocking 1 ms rhythmic sequencer |
+| `LEFT` Button | `GPIO4` | `INPUT_PULLUP` (pressed = `LOW` to `GND`) |
+| `UP` Button | `GPIO16` | `INPUT_PULLUP` (pressed = `LOW` to `GND`) |
+| `RIGHT` Button | `GPIO17` | `INPUT_PULLUP` (pressed = `LOW` to `GND`) |
+| `CENTER` Button | `GPIO18` | `INPUT_PULLUP` (pressed = `LOW` to `GND`) |
+| `DOWN` Button | `GPIO19` | `INPUT_PULLUP` (pressed = `LOW` to `GND`) |
 
-## Included Games (28)
-- **Arcade:** Aeroplane Shooter, Tetris, Pong, Breakout, Snake, Asteroids, Lunar Lander, Tron Light Cycles, Space Invaders, Crossy Road
+## Circuit Diagram
+
+```mermaid
+flowchart LR
+    subgraph ESP["ESP32 DevKit (30-pin WROOM-32)"]
+        P3V3["3V3"]
+        PGND["GND"]
+        G26["GPIO26 (Wire SDA)"]
+        G27["GPIO27 (Wire SCL)"]
+        G33["GPIO33 (Wire1 SDA)"]
+        G32["GPIO32 (Wire1 SCL)"]
+        G21["GPIO21 (Audio)"]
+        G4["GPIO4"]
+        G16["GPIO16"]
+        G17["GPIO17"]
+        G18["GPIO18"]
+        G19["GPIO19"]
+    end
+
+    subgraph OLED["SH1106 128x64 OLED"]
+        OVCC["VCC"]
+        OGND["GND"]
+        OSDA["SDA"]
+        OSCL["SCL"]
+    end
+
+    subgraph MPU["MPU-6050 IMU"]
+        MVCC["VCC"]
+        MGND["GND"]
+        MSDA["SDA"]
+        MSCL["SCL"]
+    end
+
+    subgraph BUZ["Active Buzzer"]
+        BPOS["+ (SIG)"]
+        BNEG["- (GND)"]
+    end
+
+    subgraph BTNS["5-Way Tactile D-Pad"]
+        BL["LEFT SW"]
+        BU["UP SW"]
+        BR["RIGHT SW"]
+        BC["CENTER SW"]
+        BD["DOWN SW"]
+    end
+
+    P3V3 --> OVCC & MVCC
+    PGND --> OGND & MGND & BNEG
+    G26 --> OSDA
+    G27 --> OSCL
+    G33 --> MSDA
+    G32 --> MSCL
+    G21 --> BPOS
+
+    G4 --- BL --- PGND
+    G16 --- BU --- PGND
+    G17 --- BR --- PGND
+    G18 --- BC --- PGND
+    G19 --- BD --- PGND
+```
+
+### ASCII Wiring Reference
+```text
+                  +-----------------------+
+                  |   ESP32 (WROOM-32)    |
+                  |                       |
+  SH1106 OLED     |                       |     MPU-6050 IMU (Wire1)
+  [VCC] ----------| 3V3               3V3 |---------- [VCC]
+  [GND] ----------| GND               GND |---------- [GND]
+  [SDA] ----------| GPIO26         GPIO33 |---------- [SDA]
+  [SCL] ----------| GPIO27         GPIO32 |---------- [SCL]
+                  |                       |
+  Active Buzzer   |                       |     5-Way Buttons (to common GND)
+  [ + ] ----------| GPIO21          GPIO4 |---[LEFT]---+
+  [ - ] ----------| GND            GPIO16 |---[UP]-----+
+                  |                GPIO17 |---[RIGHT]--+---> GND
+                  |                GPIO18 |---[CENTER]-+
+                  |                GPIO19 |---[DOWN]---+
+                  +-----------------------+
+```
+
+## Included Games & Tools (29)
+- **Arcade:** Aeroplane Shooter *(tilt + D-pad)*, Tetris, Pong *(tilt + D-pad)*, Breakout *(tilt + D-pad)*, Snake, Asteroids, Lunar Lander *(tilt + D-pad)*, Tron Light Cycles, Space Invaders, Crossy Road
 - **Puzzle:** Pac-Man, Diamond Rush (Nokia-style temple chambers), Bomberman, Rogue, Sokoban, 2048, Minesweeper, Maze Escape (Fog of War)
-- **Runners & Physics:** Flappy Bird, Chrome Dino, Micro Mario, Heli Cave, Tiny Wings, Stack Bloxx
-- **Brain & Toys:** Simon Says, 5-Lane Rhythm Hero, Conway's Game of Life
-
-*(Note: 27 from the full procedural catalog + Aeroplane Shooter = 28 total.)*
+- **Runners & Physics:** Flappy Bird, Chrome Dino, Micro Mario, Heli Cave, Tiny Wings *(tilt-to-dive + D-pad)*, Stack Bloxx
+- **Brain & Toys:** Simon Says, 5-Lane Rhythm Hero, Conway's Game of Life, IMU Test (2D Spirit Level)
 
 ## Build & Upload (PlatformIO)
 ```fish
