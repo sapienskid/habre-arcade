@@ -272,7 +272,7 @@ void habreImuUpdate() {
     imuData.gy = s16(10) / 131.0f;
     imuData.gz = s16(12) / 131.0f;
 
-    imuData.rollDeg  = atan2f(imuData.ay, imuData.az) * 57.29578f;
+    imuData.rollDeg  = -atan2f(imuData.ay, imuData.az) * 57.29578f;
     imuData.pitchDeg = atan2f(-imuData.ax, sqrtf(imuData.ay * imuData.ay + imuData.az * imuData.az)) * 57.29578f;
 }
 
