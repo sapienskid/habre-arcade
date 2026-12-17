@@ -723,7 +723,7 @@ static void update(uint32_t now) {
     else if (btnJustPressed(B_UP) && player.dir != 1) player.dir = 3;
 
     // Tick every 35ms; boost moves player twice per tick or halves interval
-    uint32_t interval = 45;
+    uint32_t interval = 65;
     if (now - lastStepMs >= interval) {
         lastStepMs = now;
         stepCounter++;

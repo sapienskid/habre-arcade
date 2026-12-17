@@ -1,5 +1,6 @@
 #include "habre_engine.h"
 #include <Wire.h>
+#include <Preferences.h>
 
 Adafruit_SH1106G display(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET, 400000UL, 400000UL);
 bool habreReturnToMenu = false;
@@ -41,8 +42,37 @@ bool sfxIsPlaying() {
     return p;
 }
 
+static HabreSettings settings = {true, true, false, false, true, 0.0f, 0.0f};
+static Preferences prefs;
+
+HabreSettings& habreSettings() { return settings; }
+
+void habreSaveSettings() {
+    prefs.begin("habre", false);
+    prefs.putBool("snd", settings.soundEnabled);
+    prefs.putBool("imu", settings.imuEnabled);
+    prefs.putBool("invR", settings.invertRoll);
+    prefs.putBool("invO", settings.invertOled);
+    prefs.putBool("web", settings.webEnabled);
+    prefs.putFloat("rOff", settings.rollOffset);
+    prefs.putFloat("pOff", settings.pitchOffset);
+    prefs.end();
+}
+
+static void habreLoadSettings() {
+    prefs.begin("habre", true);
+    settings.soundEnabled = prefs.getBool("snd", true);
+    settings.imuEnabled   = prefs.getBool("imu", true);
+    settings.invertRoll   = prefs.getBool("invR", false);
+    settings.invertOled   = prefs.getBool("invO", false);
+    settings.webEnabled   = prefs.getBool("web", true);
+    settings.rollOffset   = prefs.getFloat("rOff", 0.0f);
+    settings.pitchOffset  = prefs.getFloat("pOff", 0.0f);
+    prefs.end();
+}
+
 void sfxPlaySteps(const SoundStep* steps, size_t len, uint8_t prio) {
-    if (!steps || len == 0) return;
+    if (!settings.soundEnabled || !steps || len == 0) return;
     portENTER_CRITICAL(&ioMux);
     if (sfxSteps == nullptr || prio >= sfxPrio) {
         sfxSteps = steps;
@@ -56,6 +86,7 @@ void sfxPlaySteps(const SoundStep* steps, size_t len, uint8_t prio) {
 }
 
 void sfxBeep(uint16_t ms, uint8_t prio) {
+    if (!settings.soundEnabled) return;
     portENTER_CRITICAL(&ioMux);
     if (sfxSteps == nullptr || prio >= sfxPrio) {
         singleBeepStep = {true, ms};
@@ -177,6 +208,9 @@ void habreInitHardware() {
         Serial.println(F("ERROR: SH1106 OLED init failed! Continuing without OLED..."));
     }
 
+    habreLoadSettings();
+    display.invertDisplay(settings.invertOled);
+
     randomSeed(esp_random());
     xTaskCreatePinnedToCore(ioTask, "ioTask", 2048, nullptr, 2, nullptr, 0);
 
@@ -252,11 +286,18 @@ void habreImuInit() {
                   imuData.hasMag ? "YES(AK8963)" : "NO");
 }
 
+static HabreImuData imuDisabledData = {};
+static float filtRoll = 0.0f;
+static float filtPitch = 0.0f;
+static bool filtInit = false;
+
 void habreImuUpdate() {
     if (!imuData.connected) return;
     uint32_t now = millis();
-    if (now - lastImuReadMs < 16) return;
+    uint32_t dtMs = now - lastImuReadMs;
+    if (dtMs < 16) return;
     lastImuReadMs = now;
+    float dt = (dtMs > 100) ? 0.016f : (dtMs * 0.001f);
 
     uint8_t buf[14];
     if (!imuReadReg(imuData.addr, 0x3B, buf, 14)) return;
@@ -272,11 +313,39 @@ void habreImuUpdate() {
     imuData.gy = s16(10) / 131.0f;
     imuData.gz = s16(12) / 131.0f;
 
-    imuData.rollDeg  = -atan2f(imuData.ay, imuData.az) * 57.29578f;
-    imuData.pitchDeg = atan2f(-imuData.ax, sqrtf(imuData.ay * imuData.ay + imuData.az * imuData.az)) * 57.29578f;
+    float accelRoll  = -atan2f(imuData.ay, imuData.az) * 57.29578f;
+    float accelPitch = atan2f(-imuData.ax, sqrtf(imuData.ay * imuData.ay + imuData.az * imuData.az)) * 57.29578f;
+    if (settings.invertRoll) accelRoll = -accelRoll;
+
+    float gyroRollRate  = settings.invertRoll ? imuData.gx : -imuData.gx;
+    float gyroPitchRate = -imuData.gy;
+
+    if (!filtInit) {
+        filtRoll = accelRoll;
+        filtPitch = accelPitch;
+        filtInit = true;
+    } else {
+        // Complementary filter: smooths button vibration while keeping fast gyro response
+        filtRoll  = 0.94f * (filtRoll  + gyroRollRate * dt)  + 0.06f * accelRoll;
+        filtPitch = 0.94f * (filtPitch + gyroPitchRate * dt) + 0.06f * accelPitch;
+    }
+
+    imuData.rollDeg  = filtRoll - settings.rollOffset;
+    imuData.pitchDeg = filtPitch - settings.pitchOffset;
+}
+
+void habreImuCalibrate() {
+    if (!imuData.connected) return;
+    float rawRoll  = -atan2f(imuData.ay, imuData.az) * 57.29578f;
+    float rawPitch = atan2f(-imuData.ax, sqrtf(imuData.ay * imuData.ay + imuData.az * imuData.az)) * 57.29578f;
+    if (settings.invertRoll) rawRoll = -rawRoll;
+    settings.rollOffset = rawRoll;
+    settings.pitchOffset = rawPitch;
+    habreSaveSettings();
 }
 
 const HabreImuData& habreImu() {
+    if (!settings.imuEnabled) return imuDisabledData;
     return imuData;
 }
 

@@ -501,8 +501,8 @@ enum State : uint8_t { ST_READY, ST_PLAY, ST_OVER };
 
 static constexpr int16_t HUD_H = 9;
 static constexpr float HELI_X = 28.0f;
-static constexpr float GRAVITY = 0.11f;
-static constexpr float THRUST = -0.24f;
+static constexpr float GRAVITY = 0.045f;
+static constexpr float THRUST = -0.095f;
 
 static State state;
 static float heliY;
@@ -522,18 +522,18 @@ struct Smoke {
 static Smoke puffs[8];
 
 static void caveBoundsAt(float wx, int16_t& topY, int16_t& botY) {
-    // Sine-sum heightmap: A*sin(x) + B*sin(2.3x)
-    float center = 36.0f + 9.5f * sinf(wx * 0.028f + phaseA) + 4.5f * sinf(wx * 0.028f * 2.3f + phaseB);
-    float halfGap = 19.0f - fminf(7.0f, wx * 0.0022f);
-    float wobble = 2.2f * sinf(wx * 0.045f);
+    // Smooth sine-sum heightmap with generous starting gap
+    float center = 36.0f + 7.0f * sinf(wx * 0.022f + phaseA) + 3.0f * sinf(wx * 0.022f * 2.3f + phaseB);
+    float halfGap = 22.0f - fminf(7.0f, wx * 0.0018f);
+    float wobble = 1.5f * sinf(wx * 0.04f);
     topY = (int16_t)(center - halfGap + wobble);
     botY = (int16_t)(center + halfGap + wobble * 0.5f);
     if (topY < HUD_H + 2) topY = HUD_H + 2;
     if (botY > 62) botY = 62;
-    if (botY - topY < 16) {
+    if (botY - topY < 22) {
         int16_t mid = (topY + botY) / 2;
-        topY = mid - 8;
-        botY = mid + 8;
+        topY = mid - 11;
+        botY = mid + 11;
     }
 }
 
@@ -542,13 +542,15 @@ static uint32_t jumpBufferUntilMs = 0;
 
 static void resetGame() {
     state = ST_READY;
-    heliY = 34.0f;
     heliVy = 0.0f;
     scrollX = 0.0f;
-    speed = 1.55f;
+    speed = 0.85f;
     score = 0;
     phaseA = (esp_random() % 628) * 0.01f;
     phaseB = (esp_random() % 628) * 0.01f;
+    int16_t ty = 12, by = 58;
+    caveBoundsAt(HELI_X, ty, by);
+    heliY = (ty + by) * 0.5f;
     rotorPhase = 0;
     lastTick = millis();
     for (uint8_t i = 0; i < 8; ++i) puffs[i].life = 0;
@@ -568,13 +570,15 @@ static void update(uint32_t now) {
         if (btnJustPressed(B_UP) || btnJustPressed(B_CENTER)) {
             state = ST_PLAY;
             lastTick = now;
-            heliVy = -1.1f;
+            heliVy = -0.25f;
             sfxPlay(SFX_UI_START, 3);
         }
         if (now - lastTick >= 20) {
             lastTick = now;
             rotorPhase = (rotorPhase + 1) % 4;
-            heliY = 34.0f + sinf(now * 0.006f) * 2.0f;
+            int16_t ty = 12, by = 58;
+            caveBoundsAt(HELI_X, ty, by);
+            heliY = (ty + by) * 0.5f + sinf(now * 0.006f) * 1.5f;
         }
         return;
     }
@@ -597,7 +601,8 @@ static void update(uint32_t now) {
         lastTick += 16;
         rotorPhase = (rotorPhase + 1) % 4;
 
-        bool thrusting = btnHeld(B_UP) || btnHeld(B_CENTER);
+        bool thrusting = btnHeld(B_UP) || btnHeld(B_CENTER) ||
+                         (habreImu().connected && habreImu().pitchDeg < -12.0f);
         if (thrusting) {
             heliVy += THRUST;
             if ((rotorPhase % 2) == 0) sfxBeep(8, 1);
@@ -612,11 +617,11 @@ static void update(uint32_t now) {
             heliVy += GRAVITY;
         }
 
-        if (heliVy < -2.4f) heliVy = -2.4f;
-        if (heliVy > 2.5f) heliVy = 2.5f;
+        if (heliVy < -0.90f) heliVy = -0.90f;
+        if (heliVy > 0.90f) heliVy = 0.90f;
         heliY += heliVy;
 
-        speed = 1.55f + fminf(1.35f, scrollX * 0.00045f);
+        speed = 0.75f + fminf(0.55f, scrollX * 0.0002f);
         scrollX += speed;
         score = (uint32_t)(scrollX * 0.25f);
 
@@ -627,12 +632,12 @@ static void update(uint32_t now) {
             }
         }
 
-        // Check collision at helicopter nose, center, tail
+        // Check collision at helicopter nose, center, tail (gentle 3px half-height)
         bool hit = false;
-        for (int16_t dx = -5; dx <= 6; dx += 5) {
+        for (int16_t dx = -4; dx <= 5; dx += 4) {
             int16_t ty, by;
             caveBoundsAt(scrollX + HELI_X + dx, ty, by);
-            if ((int16_t)heliY - 4 <= ty || (int16_t)heliY + 4 >= by) {
+            if ((int16_t)heliY - 3 <= ty || (int16_t)heliY + 3 >= by) {
                 hit = true;
                 break;
             }

@@ -80,3 +80,18 @@ struct HabreImuData {
 
 void habreImuUpdate();
 const HabreImuData& habreImu();
+void habreImuCalibrate();
+
+// --- Console Settings ---
+struct HabreSettings {
+    bool soundEnabled;
+    bool imuEnabled;
+    bool invertRoll;
+    bool invertOled;
+    bool webEnabled;
+    float rollOffset;
+    float pitchOffset;
+};
+
+HabreSettings& habreSettings();
+void habreSaveSettings();

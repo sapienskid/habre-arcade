@@ -96,11 +96,11 @@ flowchart LR
                   +-----------------------+
 ```
 
-## Included Games & Tools (29)
-- **Arcade:** Aeroplane Shooter *(tilt + D-pad)*, Tetris, Pong *(tilt + D-pad)*, Breakout *(tilt + D-pad)*, Snake, Asteroids, Lunar Lander *(tilt + D-pad)*, Tron Light Cycles, Space Invaders, Crossy Road
+## Included Games & Tools (31)
+- **Arcade:** Aeroplane Shooter *(tilt + D-pad)*, Tetris, Pong *(tilt + D-pad)*, Breakout *(tilt + D-pad)*, Snake, Asteroids, Lunar Lander *(tilt + D-pad)*, Tron Light Cycles, Space Invaders, Crossy Road, Gyro Maze *(accel + gyro)*
 - **Puzzle:** Pac-Man, Diamond Rush (Nokia-style temple chambers), Bomberman, Rogue, Sokoban, 2048, Minesweeper, Maze Escape (Fog of War)
-- **Runners & Physics:** Flappy Bird, Chrome Dino, Micro Mario, Heli Cave, Tiny Wings *(tilt-to-dive + D-pad)*, Stack Bloxx
-- **Brain & Toys:** Simon Says, 5-Lane Rhythm Hero, Conway's Game of Life, IMU Test (2D Spirit Level)
+- **Runners & Physics:** Flappy Bird, Chrome Dino, Micro Mario, Heli Cave *(tilt + button)*, Tiny Wings *(tilt-to-dive + D-pad)*, Stack Bloxx
+- **Brain, Toys & System:** Simon Says, 5-Lane Rhythm Hero, Conway's Game of Life, IMU Test (2D Spirit Level), Settings (Sound, Tilt, Invert Tilt/OLED, Web Mirror power-save, IMU Calibration)
 
 ## Build & Upload (PlatformIO)
 ```fish
@@ -112,4 +112,5 @@ pio device monitor -b 115200
 ## Live Web Mirror
 1. Connect to WiFi **`HABRE-ARCADE`** (password: **`habre1234`**).
 2. Open **`http://192.168.4.1/`** in any browser to view the live 128×64 OLED stream over WebSocket.
-3. Hold **`LEFT + RIGHT`** for 500 ms anytime to return to the HABRE launcher menu.
+3. Hold **`CENTER` for > 850 ms** (or `LEFT + RIGHT` for 500 ms) anytime to pause or return to the HABRE menu.
+4. Toggle **`WEB MIRROR: OFF`** in **Settings** when playing on battery to save ~60–80 mA.

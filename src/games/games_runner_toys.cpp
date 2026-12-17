@@ -112,11 +112,11 @@ static void update(uint32_t now) {
     while (now - lastTick >= 16) {
         lastTick += 16;
 
-        birdVy += 0.135f;
-        if (birdVy > 3.2f) birdVy = 3.2f;
+        birdVy += 0.105f;
+        if (birdVy > 2.6f) birdVy = 2.6f;
         birdY += birdVy;
 
-        float speed = 1.15f + (score > 25 ? 0.35f : score * 0.014f);
+        float speed = 0.85f + (score > 25 ? 0.30f : score * 0.012f);
         groundScroll = fmodf(groundScroll + speed, 8.0f);
 
         for (int i = 0; i < 3; ++i) {
@@ -378,7 +378,7 @@ static void update(uint32_t now) {
     // ST_PLAY
     ducking = btnHeld(B_DOWN);
     if ((btnJustPressed(B_UP) || btnJustPressed(B_CENTER)) && grounded) {
-        dinoVy = -3.85f;
+        dinoVy = -3.35f;
         grounded = false;
         sfxBeep(18, 2);
     }
@@ -395,10 +395,10 @@ static void update(uint32_t now) {
     while (now - lastTick >= 16) {
         lastTick += 16;
 
-        speed = 2.0f + fminf(2.2f, score * 0.004f);
+        speed = 1.25f + fminf(1.25f, score * 0.0025f);
 
         if (!grounded) {
-            dinoVy += ducking ? 0.36f : 0.21f;
+            dinoVy += ducking ? 0.28f : 0.16f;
             dinoY += dinoVy;
             if (dinoY >= (float)GROUND_Y) {
                 dinoY = (float)GROUND_Y;
@@ -1215,15 +1215,234 @@ void render(uint32_t /*now*/) {
 } // namespace GameImuTest
 
 // ============================================================================
+// 7. GYRO LABYRINTH (Accelerometer + Gyroscope Physics Maze)
+// ============================================================================
+namespace GameGyroLabyrinth {
+
+constexpr int8_t GW = 21;
+constexpr int8_t GH = 11;
+constexpr int8_t TILE = 5;
+constexpr int8_t OX = 11;
+constexpr int8_t OY = 8;
+
+static constexpr uint8_t NUM_LEVELS = 4;
+static const char* LEVELS[NUM_LEVELS][GH] = {
+    {
+        "#####################",
+        "#S....#.......O.....#",
+        "###.#.#.#####.###.#.#",
+        "#...#...#...O.....#.#",
+        "#.#####.#.#########.#",
+        "#.....O.#...........#",
+        "#.###.###.#######.###",
+        "#...#.....#..O......#",
+        "###.#####.#.#######.#",
+        "#.......O.#........G#",
+        "#####################"
+    },
+    {
+        "#####################",
+        "#S..O.....#....O....#",
+        "#.#######.#.#######.#",
+        "#.#.....#.#.#.....#.#",
+        "#.#.###.#.#.#.###.#.#",
+        "#...#O..#...#..O#...#",
+        "#####.#######.#####.#",
+        "#.....O.....#.......#",
+        "#.#########.#.#####.#",
+        "#.........O.#......G#",
+        "#####################"
+    },
+    {
+        "#####################",
+        "#S..#...O.....#....G#",
+        "#.#.#.#######.#.###.#",
+        "#.#...#...O...#...#.#",
+        "#.#####.#.#######.#.#",
+        "#...O...#.......O.#.#",
+        "###.###.#########.#.#",
+        "#...#...O...#.....#.#",
+        "#.###.#####.#.#####.#",
+        "#.........O.#.......#",
+        "#####################"
+    },
+    {
+        "#####################",
+        "#S....O...#...O.....#",
+        "#.#######.#.#.#####.#",
+        "#.#..O..#...#.#...O.#",
+        "#.#.###.#####.#.###.#",
+        "#...#...O.....#...#.#",
+        "#####.#######.###.#.#",
+        "#...O.....#...#...#.#",
+        "#.#.#####.#.###.###.#",
+        "#.#.....O.#........G#",
+        "#####################"
+    }
+};
+
+enum State : uint8_t { PLAYING, LEVEL_CLEAR, GAME_OVER };
+static State state = PLAYING;
+static uint8_t level = 1;
+static uint8_t lives = 3;
+static uint16_t score = 0;
+static float bx, by, vx, vy;
+static float startX, startY;
+static uint32_t lastTick = 0;
+
+static void loadLevel(uint8_t lvl) {
+    uint8_t idx = (lvl - 1) % NUM_LEVELS;
+    for (int8_t y = 0; y < GH; y++) {
+        for (int8_t x = 0; x < GW; x++) {
+            if (LEVELS[idx][y][x] == 'S') {
+                startX = OX + x * TILE + 2.5f;
+                startY = OY + y * TILE + 2.5f;
+            }
+        }
+    }
+    bx = startX;
+    by = startY;
+    vx = 0.0f;
+    vy = 0.0f;
+    state = PLAYING;
+    lastTick = millis();
+}
+
+void start() {
+    level = 1;
+    lives = 3;
+    score = 0;
+    loadLevel(level);
+    sfxPlay(SFX_UI_START, 3);
+}
+
+static char tileAtPixel(float px, float py) {
+    int8_t gx = (int8_t)floorf((px - OX) / TILE);
+    int8_t gy = (int8_t)floorf((py - OY) / TILE);
+    if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return '#';
+    return LEVELS[(level - 1) % NUM_LEVELS][gy][gx];
+}
+
+static bool hitsWall(float px, float py) {
+    constexpr float R = 1.6f;
+    return tileAtPixel(px - R, py - R) == '#' ||
+           tileAtPixel(px + R, py - R) == '#' ||
+           tileAtPixel(px - R, py + R) == '#' ||
+           tileAtPixel(px + R, py + R) == '#';
+}
+
+void update(uint32_t now) {
+    if (state == GAME_OVER) {
+        if (btnJustPressed(B_CENTER)) { start(); }
+        else if (btnJustPressed(B_LEFT)) { habreReturnToMenu = true; }
+        return;
+    }
+    if (state == LEVEL_CLEAR) {
+        if (btnJustPressed(B_CENTER)) {
+            level++;
+            loadLevel(level);
+            sfxPlay(SFX_UI_START, 3);
+        } else if (btnJustPressed(B_LEFT)) {
+            habreReturnToMenu = true;
+        }
+        return;
+    }
+
+    while (now - lastTick >= 16) {
+        lastTick += 16;
+
+        float ax = 0.0f, ay = 0.0f;
+        const HabreImuData& imu = habreImu();
+        if (imu.connected) {
+            // Accelerometer tilt angle + Gyroscope angular rate kick
+            if (fabsf(imu.rollDeg) > 4.0f)  ax += constrain(imu.rollDeg / 32.0f, -1.0f, 1.0f) * 0.09f;
+            if (fabsf(imu.pitchDeg) > 4.0f) ay += constrain(imu.pitchDeg / 32.0f, -1.0f, 1.0f) * 0.09f;
+            ax += constrain(imu.gy / 180.0f, -0.5f, 0.5f) * 0.03f;
+            ay += constrain(imu.gx / 180.0f, -0.5f, 0.5f) * 0.03f;
+        }
+        // D-pad fallback
+        if (btnHeld(B_LEFT))  ax -= 0.08f;
+        if (btnHeld(B_RIGHT)) ax += 0.08f;
+        if (btnHeld(B_UP))    ay -= 0.08f;
+        if (btnHeld(B_DOWN))  ay += 0.08f;
+
+        vx = (vx + ax) * 0.90f;
+        vy = (vy + ay) * 0.90f;
+        if (vx > 1.3f) vx = 1.3f; if (vx < -1.3f) vx = -1.3f;
+        if (vy > 1.3f) vy = 1.3f; if (vy < -1.3f) vy = -1.3f;
+
+        if (!hitsWall(bx + vx, by)) bx += vx;
+        else { vx = -vx * 0.35f; }
+
+        if (!hitsWall(bx, by + vy)) by += vy;
+        else { vy = -vy * 0.35f; }
+
+        char c = tileAtPixel(bx, by);
+        if (c == 'O') {
+            sfxPlay(SFX_EXPLODE, 4);
+            if (lives > 1) {
+                lives--;
+                bx = startX; by = startY; vx = 0; vy = 0;
+            } else {
+                lives = 0;
+                state = GAME_OVER;
+            }
+            return;
+        } else if (c == 'G') {
+            score += 100 * level;
+            state = LEVEL_CLEAR;
+            sfxPlay(SFX_FANFARE, 5);
+            return;
+        }
+    }
+}
+
+void render(uint32_t now) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SH110X_WHITE);
+    display.setCursor(1, 0);
+    display.printf("LV:%u HP:%u S:%u", level, lives, score);
+
+    uint8_t idx = (level - 1) % NUM_LEVELS;
+    for (int8_t y = 0; y < GH; y++) {
+        for (int8_t x = 0; x < GW; x++) {
+            int16_t px = OX + x * TILE;
+            int16_t py = OY + y * TILE;
+            char c = LEVELS[idx][y][x];
+            if (c == '#') {
+                display.fillRect(px, py, TILE, TILE, SH110X_WHITE);
+            } else if (c == 'O') {
+                display.drawCircle(px + 2, py + 2, 2, SH110X_WHITE);
+            } else if (c == 'G') {
+                if ((now / 180) & 1) display.fillRect(px + 1, py + 1, 3, 3, SH110X_WHITE);
+                else display.drawRect(px, py, TILE, TILE, SH110X_WHITE);
+            }
+        }
+    }
+
+    // Ball
+    display.fillCircle((int16_t)bx, (int16_t)by, 2, SH110X_WHITE);
+
+    if (state == GAME_OVER || state == LEVEL_CLEAR) {
+        drawHabreGameOver(state == LEVEL_CLEAR ? "MAZE CLEAR!" : "FELL IN PIT", score);
+    }
+    display.display();
+}
+
+} // namespace GameGyroLabyrinth
+
+// ============================================================================
 // MODULE REGISTRATION
 // ============================================================================
 static const GameEntry RUNNER_TOY_GAMES[] = {
-    { "FLAPPY BIRD",  "RUNNER", GameFlappy::start, GameFlappy::update, GameFlappy::render },
-    { "CHROME DINO",  "RUNNER", GameDino::start,   GameDino::update,   GameDino::render },
-    { "SIMON SAYS",   "BRAIN",  GameSimon::start,  GameSimon::update,  GameSimon::render },
-    { "STACK BLOXX",  "ARCADE", GameStack::start,  GameStack::update,  GameStack::render },
-    { "GAME OF LIFE", "TOY",    GameLife::start,   GameLife::update,   GameLife::render },
-    { "IMU TEST",     "TOY",    GameImuTest::start, GameImuTest::update, GameImuTest::render }
+    { "FLAPPY BIRD",  "RUNNER", GameFlappy::start,        GameFlappy::update,        GameFlappy::render },
+    { "CHROME DINO",  "RUNNER", GameDino::start,          GameDino::update,          GameDino::render },
+    { "SIMON SAYS",   "BRAIN",  GameSimon::start,         GameSimon::update,         GameSimon::render },
+    { "STACK BLOXX",  "ARCADE", GameStack::start,         GameStack::update,         GameStack::render },
+    { "GAME OF LIFE", "TOY",    GameLife::start,          GameLife::update,          GameLife::render },
+    { "IMU TEST",     "TOY",    GameImuTest::start,       GameImuTest::update,       GameImuTest::render },
+    { "GYRO MAZE",    "ARCADE", GameGyroLabyrinth::start, GameGyroLabyrinth::update, GameGyroLabyrinth::render }
 };
 
 void registerRunnerToyGames(const GameEntry*& list, size_t& count) {

@@ -182,7 +182,7 @@ void update(uint32_t now) {
         return;
     }
 
-    if (now - lastTick < 25) return; // ~40 Hz simulation
+    if (now - lastTick < 32) return; // ~31 Hz simulation
     lastTick = now;
 
     // 4-way movement (Buttons + MPU-6050 tilt)
@@ -795,7 +795,7 @@ void update(uint32_t now) {
         return;
     }
 
-    if (now - lastTick < 20) return; // 50 Hz physics
+    if (now - lastTick < 24) return; // ~42 Hz physics
     lastTick = now;
 
     // Player paddle (Buttons + MPU-6050 tilt)
@@ -1011,7 +1011,7 @@ void update(uint32_t now) {
         return;
     }
 
-    if (now - lastTick < 20) return;
+    if (now - lastTick < 26) return;
     lastTick = now;
 
     // Paddle movement (Buttons + MPU-6050 tilt)
