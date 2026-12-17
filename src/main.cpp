@@ -218,7 +218,6 @@ static const GameEntry SETTINGS_ENTRY = {
 
 void setup() {
     habreInitHardware();
-    habreWebInit();
     habreWebSetEnabled(habreSettings().webEnabled);
     showHabreBootSplash();
 

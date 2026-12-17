@@ -199,20 +199,6 @@ connect();
 </html>)rawliteral";
 
 void habreWebInit() {
-    if (!webServerStarted) {
-        ws.onEvent([](AsyncWebSocket*, AsyncWebSocketClient*, AwsEventType type, void*, uint8_t*, size_t) {
-            if (type == WS_EVT_CONNECT) {
-                hasPrevFrame = false; // Force immediate full frame on new client
-                Serial.println(F("Web client connected"));
-            }
-        });
-        server.addHandler(&ws);
-        server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
-            req->send(200, "text/html", HABRE_HTML);
-        });
-        server.begin();
-        webServerStarted = true;
-    }
     habreWebSetEnabled(true);
 }
 
@@ -224,12 +210,28 @@ void habreWebSetEnabled(bool enabled) {
         WiFi.mode(WIFI_AP);
         WiFi.softAP("HABRE-ARCADE", "habre1234");
         IPAddress ip = WiFi.softAPIP();
+        if (!webServerStarted) {
+            ws.onEvent([](AsyncWebSocket*, AsyncWebSocketClient*, AwsEventType type, void*, uint8_t*, size_t) {
+                if (type == WS_EVT_CONNECT) {
+                    hasPrevFrame = false;
+                    Serial.println(F("Web client connected"));
+                }
+            });
+            server.addHandler(&ws);
+            server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
+                req->send(200, "text/html", HABRE_HTML);
+            });
+            server.begin();
+            webServerStarted = true;
+        }
         Serial.printf("Web Mirror AP ON: SSID=HABRE-ARCADE  URL=http://%s/\n",
                       ip.toString().c_str());
     } else {
-        ws.closeAll();
-        WiFi.softAPdisconnect(true);
-        WiFi.mode(WIFI_OFF);
+        if (webServerStarted) {
+            ws.closeAll();
+            WiFi.softAPdisconnect(true);
+            WiFi.mode(WIFI_OFF);
+        }
         Serial.println(F("Web Mirror AP OFF (battery save)"));
     }
 }
